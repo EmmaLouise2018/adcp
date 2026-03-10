@@ -1,5 +1,65 @@
 # Changelog
 
+## 3.0.0-rc.2
+
+### Major Changes
+
+- 06363b9: Remove `account_resolution` capability field. `require_operator_auth` now determines both the auth model and account reference style: `true` means explicit accounts (discover via `list_accounts`, pass `account_id`), `false` means implicit accounts (declare via `sync_accounts`, pass natural key).
+
+### Minor Changes
+
+- 689adb4: Add generation controls to build_creative and preview_creative: quality tier (draft/production), item_limit for catalog cost control, expires_at on build_creative response for generated asset URL expiration, and storyboard reference asset role.
+- fee669b: Add disclosure persistence model for jurisdiction-specific render requirements.
+
+  New `disclosure-persistence` enum with values: `continuous` (must persist throughout content duration), `initial` (must appear at start for minimum duration), `flexible` (presence sufficient, publisher discretion). When multiple sources specify persistence for the same jurisdiction, most restrictive wins: `continuous > initial > flexible`.
+
+  Schema changes:
+
+  - `provenance.json`: new `declared_at` (date-time) recording when the provenance claim was made, distinct from `created_time`. Jurisdiction items in `disclosure.jurisdictions[]` gain `render_guidance` with `persistence`, `min_duration_ms`, and `positions` (ordered preference list).
+  - `format.json`: new `disclosure_capabilities` array — each entry pairs a disclosure position with its supported persistence modes. Supersedes `supported_disclosure_positions` for persistence-aware matching; the flat field is retained for backward compatibility. Formats should only claim persistence modes they can enforce.
+  - `creative-brief.json`: new optional `persistence` on `compliance.required_disclosures[]` items.
+  - `list-creative-formats-request.json` (media-buy and creative domains): new `disclosure_persistence` filter. Creative-domain request also gains `disclosure_positions` filter for parity with media-buy.
+  - `error-code.json`: `COMPLIANCE_UNSATISFIED` description updated to cover persistence mode mismatches.
+
+- 0c98c26: Discriminate flat_rate pricing parameters by inventory type and clarify package type names.
+
+  **Breaking for existing v3 DOOH flat_rate parameters:** `flat-rate-option.json` `parameters` now requires a `"type": "dooh"` discriminator field. Existing implementations passing `parameters` without `type` must add `"type": "dooh"`. Sponsorship/takeover flat_rate options that have no `parameters` are unaffected.
+
+  DOOH `parameters` fields: `sov_percentage`, `loop_duration_seconds`, `min_plays_per_hour`, `venue_package`, `duration_hours`, `daypart`, `estimated_impressions`. `min_plays_per_hour` minimum is now 1 (was 0).
+
+  `get-media-buys-response.json` inline package items are now titled `PackageStatus` to distinguish them from `PackageRequest` (create input) and `Package` (create output). The name reflects what this type adds: creative approval state and an optional delivery snapshot.
+
+- c3a0883: Add optional `start_time` and `end_time` to package schemas and product allocations for per-package flight scheduling.
+
+  - `core/package.json`, `media-buy/package-request.json`, `media-buy/package-update.json`: buyers can set independent flight windows per package within a media buy.
+  - `core/product-allocation.json`: publishers can propose per-flight scheduling in proposals.
+
+- 5a54824: Move sandbox capability from `media_buy.features.sandbox` to `account.sandbox` in `get_adcp_capabilities`. Sandbox is account-level, not a media-buy protocol feature — sellers declare it alongside other account capabilities like `supported_billing` and `account_financials`.
+- 421cb69: Add sandbox to account-ref natural key. Agents can now reference sandbox accounts via `{ brand, operator, sandbox: true }` without provisioning or discovering an account_id. The implicit/explicit account model distinction is preserved — sandbox is the exception where the natural key works regardless of account model.
+- 30c3ad8: Add `time_budget` to `get_products` request and `incomplete` to response.
+
+  - `time_budget` (Duration): buyers declare how long they will commit to a request. Sellers return best-effort results within the budget and do not start processes (human approvals, expensive external queries) that cannot complete in time.
+  - `incomplete` (array): sellers declare what they could not finish — each entry has a `scope` (`products`, `pricing`, `forecast`, `proposals`), a human-readable `description`, and an optional `estimated_wait` duration so the buyer can decide whether to retry.
+  - Adds `seconds` to the Duration `unit` enum.
+
+### Patch Changes
+
+- 9a7a58f: Complete member profile management pathways:
+
+  - Add `update_member_logo` admin tool to Addie for setting/updating logo URLs in hosted brand entries
+  - Add `update_member_profile` admin tool to Addie for updating profile fields (description, tagline, contact info, social links, visibility)
+  - Add self-serve brand identity editing: PUT /api/me/member-profile/brand-identity endpoint + inline edit forms in member profile page
+  - Members with existing brands can edit logo URL and brand color inline; members without brands get a quick setup form
+
+- 7426bd7: Fix Addie spamming users with duplicate outreach messages and missing email auto-link on login.
+
+  Two bugs fixed:
+
+  - **Spam**: With 2 Fly.io instances running, both could pass the rate limit check simultaneously before either updated `last_outreach_at`. Now the claim is atomic (UPDATE ... WHERE within rate limit window) so only one instance wins.
+  - **Not linked**: Email-based auto-link only ran on `user.created` webhook. Users who joined Slack after signing up, or whose webhook failed, were never retried. Now also runs on every login.
+
+- dfc8203: Update sync_audiences spec with clarifications
+
 ## 3.0.0-rc.1
 
 ### Major Changes
